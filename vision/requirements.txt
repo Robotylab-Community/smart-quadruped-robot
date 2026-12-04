@@ -1,0 +1,13 @@
+# Robot Vision - required libraries
+#
+# On a LAPTOP (Windows / macOS / Linux):
+#     pip install -r requirements.txt
+#
+# On RASPBERRY PI OS it is better to install OpenCV and the camera library
+# with apt (faster and safer), so you do NOT need pip for them:
+#     sudo apt install -y python3-opencv python3-numpy python3-picamera2
+# (see README.md for the full steps)
+
+numpy>=1.21
+# MobileNet SSD uses the Caffe loader, which exists in OpenCV 4.x (not in 5.x)
+opencv-python>=4.5,<5
