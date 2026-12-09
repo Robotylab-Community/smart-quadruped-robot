@@ -1,9 +1,9 @@
 """
 utils/download_models.py
 ------------------------
-Downloads the MobileNet SSD model files into the models/ folder.
+Downloads MobileNet SSD + YuNet + SFace ONNX model files into the models/ folder.
 
-Run from the project folder:
+Run from the robot_vision folder:
     python utils/download_models.py
 """
 
@@ -27,6 +27,18 @@ FILES = {
         "min_size": 5_000_000,
         "urls": [
             "https://github.com/PINTO0309/MobileNet-SSD-RealSense/raw/master/caffemodel/MobileNetSSD/MobileNetSSD_deploy.caffemodel",
+        ],
+    },
+    "face_detection_yunet_2023mar.onnx": {
+        "min_size": 100_000,
+        "urls": [
+            "https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx",
+        ],
+    },
+    "face_recognition_sface_2021dec.onnx": {
+        "min_size": 10_000_000,
+        "urls": [
+            "https://github.com/opencv/opencv_zoo/raw/main/models/face_recognition_sface/face_recognition_sface_2021dec.onnx",
         ],
     },
 }
