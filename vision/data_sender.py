@@ -16,19 +16,26 @@ from datetime import datetime
 logger = logging.getLogger("robot_vision.sender")
 
 
-def build_payload(detections):
+def build_payload(detections, security_summary=None):
     """Create the message that is sent to other robot parts."""
-    return {
+    payload = {
         "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         "objects": [
             {
                 "label": d["label"],
                 "confidence": d["confidence"],
                 "bbox": d["bbox"],  # [x, y, width, height]
+                "classification": d.get("classification", "NEUTRAL_OBJECT"),
+                "identity": d.get("identity", d["label"]),
+                "severity": d.get("severity", "CLEAR"),
             }
             for d in detections
         ],
     }
+    if security_summary is not None:
+        payload["security_status"] = security_summary.get("security_status", "CLEAR")
+        payload["alerts"] = security_summary.get("alerts", [])
+    return payload
 
 
 class DataSender:
@@ -57,14 +64,14 @@ class DataSender:
         if mode == "udp":
             self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 
-    def send(self, detections):
+    def send(self, detections, security_summary=None):
         """Send one message. Never raises: a sending problem must not stop the camera."""
         if self.mode == "none":
             return None
         if self.only_when_detected and not detections:
             return None
 
-        payload = build_payload(detections)
+        payload = build_payload(detections, security_summary=security_summary)
         try:
             if self.mode == "console":
                 print(json.dumps(payload))
