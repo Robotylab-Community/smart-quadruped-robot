@@ -103,3 +103,20 @@ UDP_PORT = 9999
 
 # Folder where snapshots (key "s") are saved.
 SNAPSHOT_DIR = OUTPUT_DIR
+
+# ---------------------------------------------------------------------------
+# Security & Alert Logic settings (Sara's module)
+# ---------------------------------------------------------------------------
+ENABLE_ALERT_LOGIC = True
+KNOWN_FACES_DIR = os.path.join(BASE_DIR, "known_faces")
+
+# Optional YuNet + SFace ONNX models (downloaded via utils/download_models.py)
+YUNET_MODEL_PATH = os.path.join(MODEL_DIR, "face_detection_yunet_2023mar.onnx")
+SFACE_MODEL_PATH = os.path.join(MODEL_DIR, "face_recognition_sface_2021dec.onnx")
+
+# Objects from MobileNet SSD that trigger a security threat alert
+THREAT_OBJECTS = ["bottle", "dog", "cat", "bicycle", "motorbike"]
+THREAT_MIN_CONFIDENCE = 0.65
+FACE_MATCH_THRESHOLD = 0.40
+ALERT_CONFIRM_FRAMES = 2
+ALERT_COOLDOWN_SECONDS = 3.0
