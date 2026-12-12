@@ -48,6 +48,17 @@ def canny_edges(frame, low=50, high=150, blur_ksize=5):
     return cv2.Canny(gray, low, high)
 
 
+_clahe_cache = {}
+
+
+def _get_clahe(clip_limit, tile_size):
+    """Create a CLAHE object once per setting and reuse it (it is called every frame)."""
+    key = (float(clip_limit), int(tile_size))
+    if key not in _clahe_cache:
+        _clahe_cache[key] = cv2.createCLAHE(clipLimit=key[0], tileGridSize=(key[1], key[1]))
+    return _clahe_cache[key]
+
+
 def enhance(frame, clip_limit=2.0, tile_size=8):
     """
     Improve contrast with CLAHE (works on the brightness channel only,
@@ -55,8 +66,7 @@ def enhance(frame, clip_limit=2.0, tile_size=8):
     """
     lab = cv2.cvtColor(frame, cv2.COLOR_BGR2LAB)
     l_channel, a_channel, b_channel = cv2.split(lab)
-    clahe = cv2.createCLAHE(clipLimit=clip_limit, tileGridSize=(tile_size, tile_size))
-    l_channel = clahe.apply(l_channel)
+    l_channel = _get_clahe(clip_limit, tile_size).apply(l_channel)
     merged = cv2.merge((l_channel, a_channel, b_channel))
     return cv2.cvtColor(merged, cv2.COLOR_LAB2BGR)
 

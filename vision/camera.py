@@ -16,6 +16,7 @@ Usage:
 
 import logging
 import platform
+import threading
 import time
 
 import cv2
@@ -35,6 +36,7 @@ class BaseCamera:
         self.width = width
         self.height = height
         self.fps = fps
+        self.finished = False  # only a video file can "finish"
 
     def open(self):
         raise NotImplementedError
@@ -61,6 +63,9 @@ class OpenCVCamera(BaseCamera):
         self.is_file = is_file
         self.loop = loop
         self.cap = None
+        self.finished = False          # True when a (non-looping) video file has ended
+        self._frame_interval = 0.0     # seconds between video frames (files only)
+        self._next_frame_time = 0.0
 
     def _backends_to_try(self):
         """Pick OpenCV backends in a good order for the current system."""
@@ -120,22 +125,48 @@ class OpenCVCamera(BaseCamera):
 
         real_w = int(self.cap.get(cv2.CAP_PROP_FRAME_WIDTH))
         real_h = int(self.cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
-        if real_w and real_h:
+        if self.is_file:
+            # A video file is resized to FRAME_WIDTH x FRAME_HEIGHT in read(),
+            # so keep the configured size (use the video size only if none is set).
+            if not (self.width and self.height):
+                self.width, self.height = real_w, real_h
+            # Play the video at its real speed, not as fast as the CPU can read it.
+            video_fps = self.cap.get(cv2.CAP_PROP_FPS) or 0
+            self._frame_interval = 1.0 / video_fps if 0 < video_fps <= 240 else 0.0
+            self._next_frame_time = time.monotonic()
+        elif real_w and real_h:
+            # A live camera may not support the size we asked for; use the real one.
             self.width, self.height = real_w, real_h
         logger.info("OpenCV camera ready: %dx%d", self.width, self.height)
 
     def read(self):
-        if self.cap is None:
+        if self.cap is None or self.finished:
             return False, None
+        if self.is_file:
+            self._wait_for_next_video_frame()
         ok, frame = self.cap.read()
-        if not ok and self.is_file and self.loop:
-            # Start the video again from the beginning.
-            self.cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
-            ok, frame = self.cap.read()
+        if not ok and self.is_file:
+            if self.loop:
+                # Start the video again from the beginning.
+                self.cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+                ok, frame = self.cap.read()
+            if not ok:
+                # The video ended (and is not looping): this is normal, not an error.
+                self.finished = True
+                return False, None
         if ok and self.is_file and (frame.shape[1] != self.width or frame.shape[0] != self.height):
             # Make a video file follow FRAME_WIDTH / FRAME_HEIGHT too.
             frame = cv2.resize(frame, (self.width, self.height))
         return ok, frame
+
+    def _wait_for_next_video_frame(self):
+        if not self._frame_interval:
+            return
+        now = time.monotonic()
+        if self._next_frame_time > now:
+            time.sleep(self._next_frame_time - now)
+        # If we are far behind (slow detection), do not try to catch up with a burst.
+        self._next_frame_time = max(self._next_frame_time, now - self._frame_interval) + self._frame_interval
 
     def release(self):
         if self.cap is not None:
@@ -204,13 +235,86 @@ class PiCamera(BaseCamera):
 
 
 # ---------------------------------------------------------------------------
+# Threaded reader: reads a live camera in the background
+# ---------------------------------------------------------------------------
+class ThreadedCamera:
+    """
+    Wraps a live camera and reads it in a background thread.
+
+    Without it, the main loop waits for the camera on every frame. With it,
+    the camera keeps reading while we run detection, and read() returns the
+    newest frame at once (old frames are dropped, so there is less delay).
+    Not used for video files: there we want every frame, in order.
+    """
+
+    def __init__(self, camera, read_timeout=1.0):
+        self.camera = camera
+        self.read_timeout = read_timeout
+        self._cond = threading.Condition()
+        self._frame = None
+        self._frame_id = 0        # increases with every new frame
+        self._last_read_id = 0    # the frame id the caller got last time
+        self._running = False
+        self._thread = None
+
+    @property
+    def finished(self):
+        return False
+
+    def open(self):
+        self.camera.open()
+        self._running = True
+        self._thread = threading.Thread(target=self._reader, name="camera-reader", daemon=True)
+        self._thread.start()
+
+    def _reader(self):
+        failures = 0
+        while self._running:
+            ok, frame = self.camera.read()
+            if not ok or frame is None:
+                failures += 1
+                time.sleep(0.01 if failures < 10 else 0.05)
+                continue
+            failures = 0
+            with self._cond:
+                self._frame = frame
+                self._frame_id += 1
+                self._cond.notify_all()
+
+    def read(self):
+        """Return the newest frame that the caller has not seen yet."""
+        with self._cond:
+            got_new = self._cond.wait_for(
+                lambda: self._frame_id != self._last_read_id or not self._running,
+                timeout=self.read_timeout,
+            )
+            if not got_new or self._frame is None or not self._running:
+                return False, None
+            self._last_read_id = self._frame_id
+            # Copy: the main loop draws on the frame while the thread keeps reading.
+            return True, self._frame.copy()
+
+    def get_size(self):
+        return self.camera.get_size()
+
+    def release(self):
+        self._running = False
+        with self._cond:
+            self._cond.notify_all()
+        if self._thread is not None:
+            self._thread.join(timeout=2.0)
+            self._thread = None
+        self.camera.release()
+
+
+# ---------------------------------------------------------------------------
 # Camera Manager: creates the right camera from a simple name
 # ---------------------------------------------------------------------------
 class CameraManager:
     VALID_TYPES = ("webcam", "usb", "picamera", "video")
 
     def __init__(self, camera_type="webcam", index=0, width=640, height=480,
-                 fps=30, video_path="", loop=True):
+                 fps=30, video_path="", loop=True, threaded=False):
         camera_type = str(camera_type).lower().strip()
         if camera_type not in self.VALID_TYPES:
             raise CameraError(
@@ -227,6 +331,15 @@ class CameraManager:
             self.camera = OpenCVCamera(video_path, width, height, fps, is_file=True, loop=loop)
         else:  # picamera
             self.camera = PiCamera(width, height, fps)
+
+        # Live cameras can be read in a background thread (faster, less delay).
+        if threaded and camera_type != "video":
+            self.camera = ThreadedCamera(self.camera)
+
+    @property
+    def finished(self):
+        """True when a video file has ended (live cameras never finish)."""
+        return self.camera.finished
 
     def start(self):
         self.camera.open()

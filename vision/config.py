@@ -45,6 +45,10 @@ PROCESS_EVERY_N_FRAMES = 2
 # Number of CPU threads OpenCV may use (Raspberry Pi 4 has 4 cores).
 CPU_THREADS = 4
 
+# Read live cameras in a background thread (higher FPS, less delay).
+# Not used for video files. Set False if you suspect a camera problem.
+USE_THREADED_CAMERA = True
+
 # Apply contrast enhancement (CLAHE) before detection. Slower, helps in dark rooms.
 USE_ENHANCEMENT = False
 
@@ -57,6 +61,16 @@ CONFIDENCE_THRESHOLD = 0.5
 # True  -> detect and send only people.
 # False -> detect all 20 object classes of MobileNet SSD.
 PERSON_ONLY_MODE = False
+
+# Object tracking: give each object a stable id (#1, #2, ...) across frames,
+# so the robot knows it is the same person and not a new one.
+USE_TRACKING = True
+
+# Minimum box overlap (0.0 - 1.0) to say "this is the same object as before".
+TRACK_IOU_THRESHOLD = 0.3
+
+# Forget an object after this many detection rounds without seeing it.
+TRACK_MAX_MISSED = 5
 
 # Model files (download them with:  python utils/download_models.py)
 MODEL_DIR = os.path.join(BASE_DIR, "models")
