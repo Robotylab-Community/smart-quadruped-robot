@@ -91,11 +91,12 @@ class ObjectDetector:
             x2 = int(output[0, 0, i, 5] * frame_w)
             y2 = int(output[0, 0, i, 6] * frame_h)
 
-            # Keep the box inside the image.
+            # Keep the box inside the image. x2/y2 are "end" edges, so they may
+            # equal the frame size (a full-width box is exactly frame_w wide).
             x1 = max(0, min(x1, frame_w - 1))
             y1 = max(0, min(y1, frame_h - 1))
-            x2 = max(0, min(x2, frame_w - 1))
-            y2 = max(0, min(y2, frame_h - 1))
+            x2 = max(0, min(x2, frame_w))
+            y2 = max(0, min(y2, frame_h))
             width, height = x2 - x1, y2 - y1
             if width <= 0 or height <= 0:
                 continue
@@ -109,12 +110,17 @@ class ObjectDetector:
 
 
 def draw_detections(frame, detections):
-    """Draw a box and a label like 'person: 92%' for every detection (in place)."""
+    """
+    Draw a box and a label like 'Person: 92%' for every detection (in place).
+    If the detection has a tracking id, the label becomes '#3 Person: 92%'.
+    """
     for det in detections:
         x, y, w, h = det["bbox"]
         label = det["label"]
         color = CLASS_COLORS[CLASS_NAMES.index(label)] if label in CLASS_NAMES else (0, 255, 0)
         text = "%s: %d%%" % (label.capitalize(), int(det["confidence"] * 100))
+        if det.get("id") is not None:
+            text = "#%d %s" % (det["id"], text)
 
         cv2.rectangle(frame, (x, y), (x + w, y + h), color, 2)
 
