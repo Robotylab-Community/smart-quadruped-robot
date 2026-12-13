@@ -108,9 +108,9 @@ This repository is an active work in progress. If you run into any bugs, install
 
 ## Team
 
-- **Sara Mahfouz** — AI Security Engine, Facial Recognition & Alert Logic (`alert_logic.py`)
-- **Abubakr Mohabbek** — Core Computer Vision, Object Detection & Tracking (`detector.py`, `camera.py`, `main.py`)
-- **Liwaa** — System Integration, Control Interface & Network Telemetry (`data_sender.py`)
+- **Sara Mahfouz** — AI Security Engine, Facial Recognition & Alert Logic
+- **Abubakr Mohabbek** — Core Computer Vision, Object Detection & Tracking
+- **Liwaa** — System Integration, Control Interface & Network Telemetry
 - **Sara Kamel** — Mechanical Design & Robot Illustrations
 
 ---
